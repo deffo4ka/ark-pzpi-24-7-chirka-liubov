@@ -21,7 +21,7 @@ import GalleryController from './components/GalleryController';
 
 const API_URL = 'http://localhost:3001';
 // Prevent automatic backend calls during frontend-only testing
-const USE_BACKEND = false;
+const USE_BACKEND = true;
 
 type TabType =
   | 'products'
