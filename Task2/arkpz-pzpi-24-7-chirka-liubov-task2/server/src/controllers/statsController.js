@@ -174,35 +174,6 @@ export const getProductUsage = async (req, res) => {
   }
 };
 
-export const trackUserVisit = async (req, res) => {
-  try {
-    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-    const [rows] = await db.query(
-      'SELECT * FROM User_Visits WHERE ip_address = ?',
-      [ip],
-    );
-    let currentCount = 1;
-
-    if (rows.length === 0) {
-      await db.query(
-        'INSERT INTO User_Visits (ip_address, last_visit) VALUES (?, NOW())',
-        [ip],
-      );
-    } else {
-      currentCount = rows[0].visit_count + 1;
-      await db.query(
-        'UPDATE User_Visits SET visit_count = ?, last_visit = NOW() WHERE ip_address = ?',
-        [currentCount, ip],
-      );
-    }
-
-    res.json({ ip, count: currentCount });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Помилка роботи лічильника' });
-  }
-};
-
 export const getAllStats = async (req, res) => {
   try {
     const [dishesCount] = await db.query(

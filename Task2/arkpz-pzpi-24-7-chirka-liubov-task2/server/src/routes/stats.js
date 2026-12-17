@@ -11,13 +11,11 @@ import {
   getEmployeePerformance,
   getClientLoyalty,
   getProductUsage,
-  trackUserVisit,
 } from '../controllers/statsController.js';
 
 const router = express.Router();
 
 router.get('/', getAllStats);
-router.get('/visit', trackUserVisit);
 router.get('/dishes', getDishesCount);
 router.get('/products', getProductsCount);
 router.get('/recipes', getRecipesCount);

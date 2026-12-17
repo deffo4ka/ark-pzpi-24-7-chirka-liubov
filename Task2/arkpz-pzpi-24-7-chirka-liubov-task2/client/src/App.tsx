@@ -7,17 +7,13 @@ import type { Category } from './types/Category';
 import type { Supplier } from './types/Supplier';
 import type { DishType } from './types/DishType';
 import type { Supply } from './types/Supply';
-import type { SupplyDetail } from './types/SupplyDetail';
 import type { Position } from './types/Position';
 import type { Client } from './types/Client';
 import type { Status } from './types/Status';
 import type { Employee } from './types/Employee';
-import type { EmployeePosition } from './types/EmployeePosition';
 import type { Order } from './types/Order';
-import type { OrderDetail } from './types/OrderDetail';
 import type { Transaction } from './types/Transaction';
 import './App.css';
-import GalleryController from './components/GalleryController';
 
 const API_URL = 'http://localhost:3001';
 // Prevent automatic backend calls during frontend-only testing
@@ -39,7 +35,6 @@ type TabType =
   | 'statuses'
   | 'reports'
   | 'stats'
-  | 'gallery'
   | 'sql';
 
 function App() {
@@ -58,12 +53,8 @@ function App() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [statuses, setStatuses] = useState<Status[]>([]);
-  const [supplyDetails, setSupplyDetails] = useState<SupplyDetail[]>([]);
-  const [orderDetails, setOrderDetails] = useState<OrderDetail[]>([]);
-  const [userVisitCount, setUserVisitCount] = useState(0);
 
   const [productSearch, setProductSearch] = useState('');
-  const [productFilter, setProductFilter] = useState('');
   const [productSort, setProductSort] = useState('name');
   const [productCategories, setProductCategories] = useState<string[]>([]);
   const [productSuppliers, setProductSuppliers] = useState<number[]>([]);
@@ -82,7 +73,6 @@ function App() {
   });
 
   const [orderSearch, setOrderSearch] = useState('');
-  const [orderFilter, setOrderFilter] = useState('');
   const [orderSort, setOrderSort] = useState('order_id');
   const [orderStatuses, setOrderStatuses] = useState<number[]>([]);
   const [orderDateRange, setOrderDateRange] = useState({ start: '', end: '' });
@@ -104,8 +94,8 @@ function App() {
   const [supplyLoading, setSupplyLoading] = useState<boolean>(false);
   const [financialReport, setFinancialReport] = useState<any>(null);
   const [orderCheck, setOrderCheck] = useState<any>(null);
-  const [reportStartDate, setReportStartDate] = useState('');
-  const [reportEndDate, setReportEndDate] = useState('');
+  const reportStartDate = '';
+  const reportEndDate = '';
   const [selectedClientId, setSelectedClientId] = useState<number | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
 
@@ -128,10 +118,6 @@ function App() {
   const [editingPosition, setEditingPosition] = useState<Position | null>(null);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [editingStatus, setEditingStatus] = useState<Status | null>(null);
-  const [editingSupplyDetail, setEditingSupplyDetail] =
-    useState<SupplyDetail | null>(null);
-  const [editingOrderDetail, setEditingOrderDetail] =
-    useState<OrderDetail | null>(null);
 
   const [showProductForm, setShowProductForm] = useState(false);
   const [showDishForm, setShowDishForm] = useState(false);
@@ -176,23 +162,10 @@ function App() {
   const [showPositionForm, setShowPositionForm] = useState(false);
   const [showClientForm, setShowClientForm] = useState(false);
   const [showStatusForm, setShowStatusForm] = useState(false);
-  const [showSupplyDetailForm, setShowSupplyDetailForm] = useState(false);
-  const [showOrderDetailForm, setShowOrderDetailForm] = useState(false);
-
-  const [selectedSupplyForDetails, setSelectedSupplyForDetails] = useState<
-    number | null
-  >(null);
-  const [selectedOrderForDetails, setSelectedOrderForDetails] = useState<
-    number | null
-  >(null);
-  const [selectedDishForRecipes, setSelectedDishForRecipes] = useState<
-    number | null
-  >(null);
 
   useEffect(() => {
     if (USE_BACKEND) {
       loadAllData();
-      trackVisit();
     }
   }, []);
 
@@ -233,17 +206,6 @@ function App() {
     loadPositions();
     loadClients();
     loadStatuses();
-  };
-
-  const trackVisit = () => {
-    fetch(`${API_URL}/stats/visit`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.count) {
-          setUserVisitCount(data.count);
-        }
-      })
-      .catch(console.error);
   };
 
   const loadProducts = () => {
@@ -433,27 +395,6 @@ function App() {
         alert('Помилка завантаження статусів: ' + (e.message || e));
         setStatuses([]);
       });
-  };
-
-  const loadSupplyDetails = (supplyId: number) => {
-    fetch(`${API_URL}/supplyDetails/supply/${supplyId}`)
-      .then((r) => r.json())
-      .then(setSupplyDetails)
-      .catch(console.error);
-  };
-
-  const loadOrderDetails = (orderId: number) => {
-    fetch(`${API_URL}/orderDetails/order/${orderId}`)
-      .then((r) => r.json())
-      .then(setOrderDetails)
-      .catch(console.error);
-  };
-
-  const loadRecipesByDish = (dishId: number) => {
-    fetch(`${API_URL}/recipes/dish/${dishId}`)
-      .then((r) => r.json())
-      .then(setRecipes)
-      .catch(console.error);
   };
 
   const loadSalesReport = () => {
@@ -730,7 +671,7 @@ function App() {
       loadProducts();
       setShowProductForm(false);
       setEditingProduct(null);
-    } catch (error) {
+    } catch {
       alert('Помилка збереження продукту');
     }
   };
@@ -767,7 +708,7 @@ function App() {
       loadDishes();
       setShowDishForm(false);
       setEditingDish(null);
-    } catch (error) {
+    } catch {
       alert('Помилка збереження страви');
     }
   };
@@ -977,7 +918,7 @@ function App() {
       setShowOrderForm(false);
       setEditingOrder(null);
       setOrderFormItems([]);
-    } catch (error) {
+    } catch {
       alert('Помилка збереження замовлення');
     }
   };
@@ -996,7 +937,7 @@ function App() {
       return;
     }
 
-    const emaiulklk = нгData.get('employee_email') as string;
+    const email = formData.get('employee_email') as string;
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (email && !emailRegex.test(email)) {
@@ -1045,7 +986,7 @@ function App() {
       loadEmployees();
       setShowEmployeeForm(false);
       setEditingEmployee(null);
-    } catch (error) {
+    } catch {
       alert('Помилка збереження співробітника');
     }
   };
@@ -1072,22 +1013,6 @@ function App() {
   return (
     <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif' }}>
       <h1>Система управління рестораном</h1>
-
-      {userVisitCount > 0 && (
-        <div
-          style={{
-            display: 'inline-block',
-            marginBottom: '20px',
-            padding: '10px 16px',
-            backgroundColor: '#f0f4ff',
-            color: '#1f4eb8',
-            borderRadius: '18px',
-            fontWeight: 600,
-          }}
-        >
-          👁️ Ви відвідали цю сторінку: {userVisitCount} разів
-        </div>
-      )}
 
       <div
         style={{
@@ -1187,19 +1112,6 @@ function App() {
           }}
         >
           Рецепти
-        </button>
-        <button
-          onClick={() => setActiveTab('gallery')}
-          style={{
-            padding: '10px 20px',
-            backgroundColor: activeTab === 'gallery' ? '#4CAF50' : '#ddd',
-            color: 'white',
-            border: 'none',
-            borderRadius: '4px',
-            cursor: 'pointer',
-          }}
-        >
-          Фотогалерея
         </button>
         <button
           onClick={() => setActiveTab('categories')}
@@ -3064,7 +2976,7 @@ function App() {
                   loadProducts();
                   setShowSupplyForm(false);
                   setEditingSupply(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -3369,7 +3281,7 @@ function App() {
                   setShowTransactionForm(false);
                   setEditingTransaction(null);
                   setTransactionType(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -3645,7 +3557,7 @@ function App() {
                   loadRecipes();
                   setShowRecipeForm(false);
                   setEditingRecipe(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -3762,7 +3674,7 @@ function App() {
                             { method: 'DELETE' },
                           );
                           loadRecipes();
-                        } catch (error) {
+                        } catch {
                           alert('Помилка');
                         }
                       }}
@@ -3863,7 +3775,7 @@ function App() {
                   loadCategories();
                   setShowCategoryForm(false);
                   setEditingCategory(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -3935,7 +3847,7 @@ function App() {
                   loadSuppliers();
                   setShowSupplierForm(false);
                   setEditingSupplier(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -4038,7 +3950,7 @@ function App() {
                   loadDishTypes();
                   setShowDishTypeForm(false);
                   setEditingDishType(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -4119,7 +4031,7 @@ function App() {
                   loadPositions();
                   setShowPositionForm(false);
                   setEditingPosition(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -4226,7 +4138,7 @@ function App() {
                   loadClients();
                   setShowClientForm(false);
                   setEditingClient(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -4319,7 +4231,7 @@ function App() {
                   loadStatuses();
                   setShowStatusForm(false);
                   setEditingStatus(null);
-                } catch (error) {
+                } catch {
                   alert('Помилка');
                 }
               }}
@@ -5593,13 +5505,6 @@ function App() {
               )}
             </div>
           </div>
-        </div>
-      )}
-
-      {activeTab === 'gallery' && (
-        <div>
-          <h2>Фотогалерея</h2>
-          <GalleryController />
         </div>
       )}
 

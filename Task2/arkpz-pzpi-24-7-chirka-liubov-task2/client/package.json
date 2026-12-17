@@ -4,9 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run generate-gallery-manifest && vite",
-    "build": "npm run generate-gallery-manifest && tsc -b && vite build",
-    "generate-gallery-manifest": "node ./scripts/generate_gallery_manifest.cjs",
+    "dev": "vite",
+    "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
