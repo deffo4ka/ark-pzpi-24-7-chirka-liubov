@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "author": "Liubov Chirka",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-ntc-temperature-sensor", "id": "ntc", "top": -60, "left": -180, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "r1", "top": 100, "left": 190, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led", "top": 100, "left": 280, "attrs": { "color": "red" } }
+  ],
+  "connections": [
+    [ "esp:3V3", "ntc:VCC", "red", [ "v20", "h-220" ] ],
+    [ "esp:GND.2", "ntc:GND", "black", [ "h-30" ] ],
+    [ "esp:D34", "ntc:OUT", "green", [ "h-50" ] ],
+    [ "esp:D2", "r1:1", "blue", [ "h20" ] ],
+    [ "r1:2", "led:A", "blue", [ "v0" ] ],
+    [ "led:C", "esp:GND.1", "black", [ "v0" ] ]
+  ]
+}

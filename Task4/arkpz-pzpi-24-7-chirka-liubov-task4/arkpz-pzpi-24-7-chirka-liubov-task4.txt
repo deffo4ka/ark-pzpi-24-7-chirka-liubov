@@ -1,0 +1,591 @@
+﻿Міністерство освіти і науки України
+Харківський національний університет радіоелектроніки
+Факультет комп'ютерних наук
+Кафедра програмної інженерії
+
+
+
+
+
+
+ЗВІТ
+до лабораторної роботи № 4
+з дисципліни «Аналіз та рефакторинг коду»
+на тему: «РОЗРОБКА IoT КЛІЄНТА»
+
+
+
+
+
+
+
+
+
+
+
+
+Виконала:
+ст. гр. ПЗПІ-24-7
+Чірка Любов
+	Перевірили:
+асист. кафедри ПІ
+Лапшин Дмитро Юрійович
+
+
+ст. викладач кафедри ПІ
+Сокорчук Ігор Петрович
+	
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Харків 2026
+
+
+
+
+
+
+
+
+
+
+ЗМIСТ
+1 МЕТА ТА ЗАВДАННЯ РОБОТИ        3
+2 ОПИС ІНЖЕНЕРНИХ РІШЕНЬ        3
+2.1 Архітектура та апаратна конфігурація IoT-клієнта        3
+2.2 Бізнес-логіка математичного оброблення даних і буферизації        6
+2.3 Протокол взаємодії із серверною частиною        7
+3 ПЕРЕВІРКА РОБОТИ IOT-КЛІЄНТА        8
+4 ВИСНОВКИ        8
+ДОДАТОК А        9
+ДОДАТОК Б        12
+ДОДАТОК В        16
+ПОСИЛАННЯ НА МАТЕРІАЛИ РОБОТИ        17
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+1 МЕТА ТА ЗАВДАННЯ РОБОТИ
+Метою лабораторної роботи є розроблення, програмна реалізація та перевірка роботи програмного забезпечення IoT-клієнта для системи моніторингу температурного режиму, зокрема бізнес-логіки оброблення вимірювальних даних, механізмів буферизації та передавання телеметрії на серверну частину, а також функцій налаштування й локалізації пристрою.
+Для досягнення мети поставлено такі завдання:
+1. Розробити будову програмного забезпечення IoT-клієнта та схему підключення його апаратних компонентів.
+2. Побудувати UML-діаграму прецедентів та UML-діаграму діяльності для IoT-клієнта.
+3. Реалізувати бізнес-логіку математичного оброблення показників датчика, контролю порогового значення температури, світлової сигналізації та кільцевої буферизації даних.
+4. Реалізувати функції налаштування пристрою через послідовний інтерфейс із збереженням параметрів у енергонезалежній пам’яті, підтримкою української й англійської мов та вибору одиниць вимірювання температури.
+5. Перевірити роботу IoT-клієнта у середовищі імітаційного моделювання Wokwi та підготувати демонстраційний відеозапис.
+2 ОПИС ІНЖЕНЕРНИХ РІШЕНЬ
+2.1 Архітектура та апаратна конфігурація IoT-клієнта
+Як апаратну платформу для вбудованої частини системи обрано мікроконтролер ESP32 (макет board-esp32-devkit-v1 у середовищі Wokwi), який має вбудований модуль Wi-Fi, 12-розрядний аналого-цифровий перетворювач (АЦП) та енергонезалежну пам’ять NVS (доступну через бібліотеку Preferences). Розроблення програмного забезпечення виконано мовою C++ із використанням платформи Arduino. Ідентифікатор пристрою в телеметрії задано константою warehouse-esp32-01 (iot/sketch.ino).
+На початковому етапі проєктування розглядався цифровий датчик температури та вологості DHT22. Проте під час перевірки у середовищі Wokwi під час опитування DHT22 виявлено систематичну нестабільність часових параметрів протоколу (повернення невизначених значень NaN як при використанні бібліотеки DHTesp, так і при використанні DHT sensor library, зокрема після вимкнення Wi-Fi). З метою забезпечення стабільної та детермінованої роботи симулятора було прийнято інженерне рішення замінити датчик на аналоговий термістор із від’ємним температурним коефіцієнтом NTC (wokwi-ntc-temperature-sensor), підключений до аналогового входу GPIO34 (D34). Таке рішення дало змогу відмовитися від сторонніх бібліотек опитування датчика та залишити єдину зовнішню залежність — ArduinoJson (додаток В). Оскільки NTC вимірює виключно температуру (без вологості), у контракті серверної частини поля humidity_percent та average_humidity_percent передбачено зробити необов’язковими (допустимим є значення NULL).
+Для локальної індикації перевищення допустимої температури до цифрового виводу GPIO2 (D2) через струмообмежувальний резистор опором 220 Ом підключено червоний світлодіод. Повний опис компонентів і з’єднань наведено у файлах iot/diagram.json та iot/libraries.txt (додаток В).
+Загальний перелік сценаріїв використання пристрою (вимірювання температури, обчислення ковзного середнього, сигналізація тривоги, буферизація та передавання телеметрії, налаштування параметрів через послідовний інтерфейс, керування Wi-Fi, локалізація) подано на UML-діаграмі прецедентів (рисунок 1).
+  
+Рисунок 1 — UML-діаграма прецедентів IoT-клієнта
+Послідовність дій під час запуску пристрою, циклічного опитування команд, періодичного вимірювання температури, валідації даних, перевірки порога тривоги та відправлення або буферизації записів зображено на UML-діаграмі діяльності (рисунок 2).
+  
+Рисунок 2 — UML-діаграма діяльності IoT-клієнта
+Зовнішній вигляд зібраної схеми у середовищі Wokwi наведено на рисунку 3.
+  
+Рисунок 3 — Схема підключення компонентів IoT-клієнта у Wokwi
+2.2 Бізнес-логіка математичного оброблення даних і буферизації
+Логіку оброблення вимірювальних даних, контролю порога тривоги, кільцевої буферизації та взаємодії з сервером реалізовано в модулі iot/sketch.ino (додаток А, рядки 126–295).
+У функції measureAndReport() (додаток А, рядки 242–295) виконується зчитування сирого 12-розрядного коду raw з виводу NTC_PIN (GPIO34). Перевіряється належність значення до допустимого відкритого діапазону (1…4094); у разі виходу на межі (обрив або коротке замикання кола) замір відхиляється із виведенням локалізованого повідомлення про помилку. Перетворення значення АЦП у температуру в градусах Цельсія здійснюється за спрощеною формулою Стейнхарта—Харта (параметричний вираз із коефіцієнтом β):
+T = 1 / (ln(1 / (4095 / raw − 1)) / β + 1 / T0) − 273,15,
+де β = 3950,0 К — температурний коефіцієнт термістора (NTC_BETA), T0 = 298,15 К — номінальна опорна температура (25 °C).
+Отримана температура додатково перевіряється на скінченність (isfinite) та належність до робочого діапазону датчика від −40 до +80 °C. Це запобігає потраплянню некоректних значень у статистичне оброблення та базу даних.
+Для згладжування короткочасних коливань і помилок вимірювання застосовано ковзне середнє з шириною вікна N = 5 (AVERAGE_WINDOW = 5, масив temperatureSamples). Кожне нове коректне значення записується в циклічний масив, після чого обчислюється середнє арифметичне за фактичною кількістю накопичених вимірів k = min(sampleCount, 5):
+T_avg = (1 / k) · Σ(i = 1..k) T_i.
+Поріг тривоги перевіряється не за миттєвим, а за згладженим значенням averageTemperature > settings.maxTemp (типовий поріг — 8,0 °C, що відповідає контролю умов зберігання на складі або в холодильній камері). У разі перевищення порога на вивід LED_PIN подається високий рівень сигналу (HIGH), що вмикає червоний світлодіод, і в послідовний порт виводиться повідомлення про тривогу; після зниження середньої температури нижче порога індикатор вимикається.
+Для забезпечення відмовостійкості під час тимчасової відсутності підключення Wi-Fi, неналаштованої адреси сервера або помилок HTTP реалізовано кільцевий буфер місткістю 20 записів (BUFFER_CAPACITY = 20) у функціях enqueueRecord(), sendOrQueue() і flushBuffer() (додаток А, рядки 126–139, 183–240). При збереженні запису в буфер йому встановлюється ознака застарілості isStale = true. У разі переповнення буфера найстаріший запис видаляється (зсув покажчика bufferHead) із відповідним попередженням у журналі. Повторна спроба передавання накопичених записів виконується в головному циклі loop() із періодом FLUSH_RETRY_MS = 5000 мс.
+2.3 Протокол взаємодії із серверною частиною
+Для взаємодії IoT-клієнта із серверною частиною (REST API) обрано протокол HTTP/HTTPS із форматом передавання даних JSON (функції addRecordToJson(), sendPost(), postJson(), isSuccessfulStatus() у додатку А, рядки 141–181). У разі використання https:// застосовується WiFiClientSecure (у навчальній симуляції Wokwi вимкнено перевірку сертифіката методом setInsecure(), що зазначено в коментарі коду; для промислової експлуатації передбачено підключення перевірки сертифікатів).
+Кожний запис телеметрії містить такі поля: device_id, temperature_c, average_temperature_c, isStale та uptime_ms. Під час прямого надсилання формується один JSON-об’єкт, а під час вивантаження накопиченого буфера — JSON-масив усіх збережених записів. Успішним вважається код відповіді HTTP у діапазоні 200–299; у разі помилки запис повертається в буфер (або залишається в ньому) до наступної спроби.
+2.4 Функції налаштування, енергонезалежної пам’яті та локалізації
+Керування параметрами пристрою, їхнє збереження між перезавантаженнями, перетворення одиниць вимірювання та двомовне виведення реалізовано в додатку Б (iot/sketch.ino, рядки 49–124 та 297–391).
+Структура Settings зберігає шість конфігураційних параметрів:
+1. maxTemp — максимально допустимий поріг температури (°C), типово 8,0 °C, допустимий діапазон від −40 до +80 °C.
+2. intervalSeconds — інтервал вимірювання в секундах, типово 10 с, допустимий діапазон від 2 до 3600 с.
+3. unit — одиниці відображення температури (C — градуси Цельсія, F — градуси Фаренгейта; перерахунок у функції toSelectedUnit() виконується за формулою T_F = T_C · 9 / 5 + 32). При цьому у внутрішній логіці та в телеметрії зберігаються метричні значення в °C.
+4. language — мова інтерфейсу послідовного порту (UA або EN, реалізовано через допоміжні функції isUkrainian() і logMessage()).
+5. serverUrl — URL-адреса серверного обробника телеметрії (має починатися з http:// або https://, довжина до 255 символів, або бути порожньою для локального режиму тестування).
+6. wifiEnabled — прапорець увімкнення чи вимкнення Wi-Fi для тестування роботи офлайн-буфера (ON або OFF).
+Завантаження та запис налаштувань у простір імен "warehouse" енергонезалежної пам’яті виконують функції loadSettings() і saveSettings() (додаток Б, рядки 57–87). Під час зчитування виконується повторна перевірка коректності значень і автоматичний відкат до безпечних значень за замовчуванням у разі пошкодження або некоректного стану пам’яті.
+Команди надходять у текстовому вигляді через послідовний порт (readSerialCommands(), processCommand(), додаток Б, рядки 310–391): MAX=<число>, INTERVAL=<сек>, UNIT=<C|F>, LANG=<UA|EN>, SERVER=<url>, WIFI=<ON|OFF>, SHOW, RESET. Числові аргументи перевіряються за допомогою strtof() (функція parseFloatValue()) та strtoul() із контролем залишкових символів, скінченності та меж діапазону.
+3 ПЕРЕВІРКА РОБОТИ IOT-КЛІЄНТА
+Тестування IoT-клієнта виконано у середовищі імітаційного моделювання Wokwi. Після компіляції та запуску проєкту з датчиком NTC (GPIO34) та світлодіодом тривоги (GPIO2) у вікні послідовного монітора зафіксовано таке виведення:
+Підключення до Wi-Fi... Моніторинг температури запущено. Команди: MAX=<число>, INTERVAL=<сек>, UNIT=<C|F>, LANG=<UA|EN>, SERVER=, WIFI=<ON|OFF>, SHOW, RESET Налаштування: поріг MAX=8.0 °C, інтервал=10 с, одиниці=C, мова=UA, сервер=, Wi-Fi=УВІМК Температура: 24.0 C, середнє: 24.0 C ТРИВОГА: перевищено максимальну температуру! Запис збережено в буфері. Температура: 24.0 C, середнє: 24.0 C ТРИВОГА: перевищено максимальну температуру! Запис збережено в буфері.
+Отримані результати підтверджують коректне зчитування показників із датчика NTC (типове значення в симуляторі Wokwi — 24,0 °C), обчислення ковзного середнього, спрацьовування тривожного сповіщення (оскільки 24,0 °C перевищує заданий поріг 8,0 °C) та збереження записів у кільцевому буфері за відсутності адреси сервера.
+4 ВИСНОВКИ
+У ході виконання лабораторної роботи № 4 розроблено, реалізовано та протестовано у середовищі Wokwi програмне забезпечення IoT-клієнта для мікроконтролера ESP32.
+У процесі роботи було виявлено нестабільність симуляції цифрового датчика DHT22, унаслідок чого виконано обґрунтований перехід на аналоговий датчик температури NTC (GPIO34), що дало змогу позбутися зайвої зовнішньої бібліотеки та забезпечити стабільне зчитування показників. Реалізовано бізнес-логіку математичного перетворення сигналу АЦП за формулою із коефіцієнтом β, валідацію вхідних даних, обчислення ковзного середнього за останні 5 вимірів, контроль порогового значення температури з локальною світлодіодною індикацією, а також кільцеву буферизацію до 20 записів із позначенням застарілих даних (isStale) і передаванням телеметрії у форматі JSON через HTTP/HTTPS.
+Крім того, реалізовано систему налаштування пристрою через послідовний інтерфейс зі збереженням параметрів у енергонезалежній пам’яті (Preferences), перевіркою коректності введених команд, вибором метричної або американської шкали температури (°C/°F) та повною двомовною локалізацією (українська та англійська мови). Усі основні вимоги до IoT-клієнта виконано.
+ДОДАТОК А
+Фрагмент програмного коду бізнес-логіки та буферизації IoT-клієнта (iot/sketch.ino, рядки 126–295)
+126 void enqueueRecord(TelemetryRecord record) {
+127   record.isStale = true;
+128   if (bufferCount == BUFFER_CAPACITY) {
+129     bufferHead = (bufferHead + 1) % BUFFER_CAPACITY;
+130     --bufferCount;
+131     logMessage("Буфер переповнений: найстаріший запис видалено.",
+132                "Buffer full: the oldest record was discarded.");
+133   }
+134
+135   const size_t tail = (bufferHead + bufferCount) % BUFFER_CAPACITY;
+136   buffer[tail] = record;
+137   ++bufferCount;
+138   logMessage("Запис збережено в буфері.", "Record saved to the buffer.");
+139 }
+140
+141 void addRecordToJson(JsonObject object, const TelemetryRecord &record) {
+142   object["device_id"] = DEVICE_ID;
+143   object["temperature_c"] = record.temperatureC;
+144   object["average_temperature_c"] = record.averageTemperatureC;
+145   object["isStale"] = record.isStale;
+146   object["uptime_ms"] = record.uptimeMs;
+147 }
+148
+149 template <typename ClientType>
+150 int sendPost(ClientType &client, const String &payload) {
+151   HTTPClient http;
+152   if (!http.begin(client, settings.serverUrl)) {
+153     logMessage("Помилка ініціалізації HTTP.", "HTTP initialization failed.");
+154     return -1;
+155   }
+156
+157   http.addHeader("Content-Type", "application/json");
+158   const int statusCode = http.POST(payload);
+159   if (statusCode < 0) {
+160     Serial.printf("%s: %s\n",
+161                   isUkrainian() ? "Помилка HTTP" : "HTTP error",
+162                   http.errorToString(statusCode).c_str());
+163   }
+164   http.end();
+165   return statusCode;
+166 }
+167
+168 int postJson(const String &payload) {
+169   if (settings.serverUrl.startsWith("https://")) {
+170     WiFiClientSecure client;
+171     client.setInsecure();  // Wokwi demo; configure certificate validation for production.
+172     return sendPost(client, payload);
+173   }
+174
+175   WiFiClient client;
+176   return sendPost(client, payload);
+177 }
+178
+179 bool isSuccessfulStatus(int statusCode) {
+180   return statusCode >= 200 && statusCode < 300;
+181 }
+182
+183 bool flushBuffer() {
+184   if (bufferCount == 0 || !settings.wifiEnabled || WiFi.status() != WL_CONNECTED ||
+185       settings.serverUrl.length() == 0) {
+186     return false;
+187   }
+188
+189   StaticJsonDocument<4096> document;
+190   JsonArray records = document.to<JsonArray>();
+191   for (size_t i = 0; i < bufferCount; ++i) {
+192     const size_t index = (bufferHead + i) % BUFFER_CAPACITY;
+193     addRecordToJson(records.add<JsonObject>(), buffer[index]);
+194   }
+195
+196   String payload;
+197   serializeJson(document, payload);
+198   Serial.println(payload);
+199   lastFlushAttemptMs = millis();
+200   const int statusCode = postJson(payload);
+201   if (!isSuccessfulStatus(statusCode)) {
+202     if (statusCode >= 0) {
+203       Serial.printf("%s: %d\n",
+204                     isUkrainian() ? "Помилка сервера" : "Server error",
+205                     statusCode);
+206     }
+207     return false;
+208   }
+209
+210   bufferHead = 0;
+211   bufferCount = 0;
+212   logMessage("Буфер успішно надіслано.", "Buffered records sent successfully.");
+213   return true;
+214 }
+215
+216 void sendOrQueue(const TelemetryRecord &record) {
+217   if (!settings.wifiEnabled || WiFi.status() != WL_CONNECTED ||
+218       settings.serverUrl.length() == 0 || bufferCount > 0) {
+219     enqueueRecord(record);
+220     flushBuffer();
+221     return;
+222   }
+223
+224   StaticJsonDocument<512> document;
+225   addRecordToJson(document.to<JsonObject>(), record);
+226   String payload;
+227   serializeJson(document, payload);
+228   Serial.println(payload);
+229
+230   const int statusCode = postJson(payload);
+231   if (!isSuccessfulStatus(statusCode)) {
+232     if (statusCode >= 0) {
+233       Serial.printf("%s: %d\n",
+234                     isUkrainian() ? "Помилка сервера" : "Server error",
+235                     statusCode);
+236     }
+237     enqueueRecord(record);
+238     lastFlushAttemptMs = millis();
+239   }
+240 }
+241
+242 void measureAndReport() {
+243   const int raw = analogRead(NTC_PIN);
+244   if (raw <= 0 || raw >= 4095) {
+245     logMessage("Некоректні дані датчика NTC; вимірювання пропущено.",
+246                "Invalid NTC sensor reading; measurement skipped.");
+247     return;
+248   }
+249
+250   const float temperature =
+251       1.0f / (logf(1.0f / (4095.0f / static_cast<float>(raw) - 1.0f)) / NTC_BETA +
+252               1.0f / 298.15f) -
+253       273.15f;
+254   if (!isfinite(temperature) || temperature < -40.0f || temperature > 80.0f) {
+255     logMessage("Некоректні дані датчика NTC; вимірювання пропущено.",
+256                "Invalid NTC sensor reading; measurement skipped.");
+257     return;
+258   }
+259
+260   temperatureSamples[nextSample] = temperature;
+261   nextSample = (nextSample + 1) % AVERAGE_WINDOW;
+262   if (sampleCount < AVERAGE_WINDOW) {
+263     ++sampleCount;
+264   }
+265
+266   float temperatureTotal = 0.0f;
+267   for (size_t i = 0; i < sampleCount; ++i) {
+268     temperatureTotal += temperatureSamples[i];
+269   }
+270   const float averageTemperature = temperatureTotal / sampleCount;
+271   const float displayedTemperature = toSelectedUnit(temperature);
+272   const float displayedAverage = toSelectedUnit(averageTemperature);
+273
+274   Serial.printf("%s: %.1f %c, %s: %.1f %c\n",
+275                 isUkrainian() ? "Температура" : "Temperature",
+276                 displayedTemperature,
+277                 settings.unit,
+278                 isUkrainian() ? "середнє" : "average",
+279                 displayedAverage,
+280                 settings.unit);
+281
+282   const bool alarm = averageTemperature > settings.maxTemp;
+283   digitalWrite(LED_PIN, alarm ? HIGH : LOW);
+284   if (alarm) {
+285     logMessage("ТРИВОГА: перевищено максимальну температуру!",
+286                "ALARM: maximum temperature exceeded!");
+287   }
+288
+289   TelemetryRecord record = {
+290       temperature,
+291       averageTemperature,
+292       millis(),
+293       false};
+294   sendOrQueue(record);
+295 }
+
+
+ДОДАТОК Б
+Фрагмент програмного коду функцій налаштування, збереження параметрів і локалізації IoT-клієнта (iot/sketch.ino, рядки 49–124 та 297–391)
+49 bool isUkrainian() {
+ 50   return strcmp(settings.language, "UA") == 0;
+ 51 }
+ 52 
+ 53 void logMessage(const char *ukrainian, const char *english) {
+ 54   Serial.println(isUkrainian() ? ukrainian : english);
+ 55 }
+ 56 
+ 57 void saveSettings() {
+ 58   preferences.putFloat("maxTemp", settings.maxTemp);
+ 59   preferences.putUInt("interval", settings.intervalSeconds);
+ 60   preferences.putChar("unit", settings.unit);
+ 61   preferences.putString("language", settings.language);
+ 62   preferences.putString("server", settings.serverUrl);
+ 63   preferences.putBool("wifi", settings.wifiEnabled);
+ 64 }
+ 65 
+ 66 void loadSettings() {
+ 67   settings.maxTemp = preferences.getFloat("maxTemp", settings.maxTemp);
+ 68   settings.intervalSeconds = preferences.getUInt("interval", settings.intervalSeconds);
+ 69   settings.unit = preferences.getChar("unit", settings.unit);
+ 70   String language = preferences.getString("language", settings.language);
+ 71   language.toCharArray(settings.language, sizeof(settings.language));
+ 72   settings.serverUrl = preferences.getString("server", "");
+ 73   settings.wifiEnabled = preferences.getBool("wifi", settings.wifiEnabled);
+ 74 
+ 75   if (!isfinite(settings.maxTemp) || settings.maxTemp < -40.0f || settings.maxTemp > 80.0f) {
+ 76     settings.maxTemp = 8.0f;
+ 77   }
+ 78   if (settings.intervalSeconds < MIN_INTERVAL_SECONDS || settings.intervalSeconds > MAX_INTERVAL_SECONDS) {
+ 79     settings.intervalSeconds = 10;
+ 80   }
+ 81   if (settings.unit != 'C' && settings.unit != 'F') {
+ 82     settings.unit = 'C';
+ 83   }
+ 84   if (strcmp(settings.language, "UA") != 0 && strcmp(settings.language, "EN") != 0) {
+ 85     strcpy(settings.language, "UA");
+ 86   }
+ 87 }
+ 88 
+ 89 float toSelectedUnit(float celsius) {
+ 90   return settings.unit == 'F' ? celsius * 9.0f / 5.0f + 32.0f : celsius;
+ 91 }
+ 92 
+ 93 void printSettings() {
+ 94   if (isUkrainian()) {
+ 95     Serial.printf("Налаштування: поріг MAX=%.1f °C, інтервал=%lu с, одиниці=%c, мова=%s, сервер=%s, Wi-Fi=%s\n",
+ 96                   settings.maxTemp,
+ 97                   static_cast<unsigned long>(settings.intervalSeconds),
+ 98                   settings.unit,
+ 99                   settings.language,
+100                   settings.serverUrl.c_str(),
+101                   settings.wifiEnabled ? "УВІМК" : "ВИМК");
+102     return;
+103   }
+104 
+105   Serial.printf("Settings: MAX threshold=%.1f C, interval=%lu sec, unit=%c, language=%s, server=%s, Wi-Fi=%s\n",
+106                 settings.maxTemp,
+107                 static_cast<unsigned long>(settings.intervalSeconds),
+108                 settings.unit,
+109                 settings.language,
+110                 settings.serverUrl.c_str(),
+111                 settings.wifiEnabled ? "ON" : "OFF");
+112 }
+113 
+114 void startWifi() {
+115   if (!settings.wifiEnabled) {
+116     WiFi.disconnect(true);
+117     logMessage("Wi-Fi вимкнено для тестування.", "Wi-Fi disabled for testing.");
+118     return;
+119   }
+120 
+121   WiFi.mode(WIFI_STA);
+122   WiFi.begin("Wokwi-GUEST", "");
+123   logMessage("Підключення до Wi-Fi...", "Connecting to Wi-Fi...");
+124 }
+
+
+297 bool parseFloatValue(const String &text, float &value) {
+298   char *end = nullptr;
+299   value = strtof(text.c_str(), &end);
+300   return end != text.c_str() && *end == '\0' && isfinite(value);
+301 }
+302 
+303 void showHelp() {
+304   logMessage("Команди: MAX=<число>, INTERVAL=<сек>, UNIT=<C|F>, LANG=<UA|EN>,",
+305              "Commands: MAX=<number>, INTERVAL=<sec>, UNIT=<C|F>, LANG=<UA|EN>,");
+306   logMessage("SERVER=<url>, WIFI=<ON|OFF>, SHOW, RESET",
+307              "SERVER=<url>, WIFI=<ON|OFF>, SHOW, RESET");
+308 }
+309 
+310 void processCommand(String command) {
+311   command.trim();
+312   String upper = command;
+313   upper.toUpperCase();
+314 
+315   if (upper == "SHOW") {
+316     printSettings();
+317     return;
+318   }
+319   if (upper == "RESET") {
+320     preferences.clear();
+321     settings = Settings();
+322     saveSettings();
+323     startWifi();
+324     logMessage("Налаштування скинуто.", "Settings reset.");
+325     printSettings();
+326     return;
+327   }
+328 
+329   const int separator = command.indexOf('=');
+330   if (separator < 0) {
+331     showHelp();
+332     return;
+333   }
+334 
+335   String key = command.substring(0, separator);
+336   String value = command.substring(separator + 1);
+337   key.trim();
+338   value.trim();
+339   key.toUpperCase();
+340   String upperValue = value;
+341   upperValue.toUpperCase();
+342 
+343   if (key == "MAX") {
+344     float parsed = 0.0f;
+345     if (!parseFloatValue(value, parsed) || parsed < -40.0f || parsed > 80.0f) {
+346       logMessage("MAX має бути числом від -40 до 80 °C.",
+347                  "MAX must be a number from -40 to 80 C.");
+348       return;
+349     }
+350     settings.maxTemp = parsed;
+351   } else if (key == "INTERVAL") {
+352     char *end = nullptr;
+353     const unsigned long parsed = strtoul(value.c_str(), &end, 10);
+354     if (end == value.c_str() || *end != '\0' ||
+355         parsed < MIN_INTERVAL_SECONDS || parsed > MAX_INTERVAL_SECONDS) {
+356       logMessage("INTERVAL має бути від 2 до 3600 секунд.",
+357                  "INTERVAL must be from 2 to 3600 seconds.");
+358       return;
+359     }
+360     settings.intervalSeconds = static_cast<uint32_t>(parsed);
+361   } else if (key == "UNIT" && (upperValue == "C" || upperValue == "F")) {
+362     settings.unit = upperValue[0];
+363   } else if (key == "LANG" && (upperValue == "UA" || upperValue == "EN")) {
+364     upperValue.toCharArray(settings.language, sizeof(settings.language));
+365   } else if (key == "SERVER") {
+366     if (value.length() > 255 ||
+367         (value.length() > 0 && !value.startsWith("http://") && !value.startsWith("https://"))) {
+368       logMessage("SERVER має починатися з http:// або https:// (або бути порожнім).",
+369                  "SERVER must start with http:// or https:// (or be empty).");
+370       return;
+371     }
+372     settings.serverUrl = value;
+373   } else if (key == "WIFI" && (upperValue == "ON" || upperValue == "OFF")) {
+374     settings.wifiEnabled = upperValue == "ON";
+375     startWifi();
+376   } else {
+377     showHelp();
+378     return;
+379   }
+380 
+381   saveSettings();
+382   logMessage("Налаштування збережено.", "Settings saved.");
+383   printSettings();
+384 }
+385 
+386 void readSerialCommands() {
+387   while (Serial.available() > 0) {
+388     String command = Serial.readStringUntil('\n');
+389     processCommand(command);
+390   }
+391 }
+
+
+
+
+ДОДАТОК В
+Опис схеми підключення (iot/diagram.json) і перелік залежностей (iot/libraries.txt)
+Файл iot/diagram.json:
+1 {
+  2   "version": 1,
+  3   "author": "Liubov Chirka",
+  4   "editor": "wokwi",
+  5   "parts": [
+  6     { "type": "board-esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+  7     { "type": "wokwi-ntc-temperature-sensor", "id": "ntc", "top": -60, "left": -180, "attrs": {} },
+  8     { "type": "wokwi-resistor", "id": "r1", "top": 100, "left": 190, "attrs": { "value": "220" } },
+  9     { "type": "wokwi-led", "id": "led", "top": 100, "left": 280, "attrs": { "color": "red" } }
+ 10   ],
+ 11   "connections": [
+ 12     [ "esp:3V3", "ntc:VCC", "red", [ "v20", "h-220" ] ],
+ 13     [ "esp:GND.2", "ntc:GND", "black", [ "h-30" ] ],
+ 14     [ "esp:D34", "ntc:OUT", "green", [ "h-50" ] ],
+ 15     [ "esp:D2", "r1:1", "blue", [ "h20" ] ],
+ 16     [ "r1:2", "led:A", "blue", [ "v0" ] ],
+ 17     [ "led:C", "esp:GND.1", "black", [ "v0" ] ]
+ 18   ]
+ 19 }
+
+
+
+
+
+
+Файл iot/libraries.txt:
+1 ArduinoJson
+
+
+ПОСИЛАННЯ НА МАТЕРІАЛИ РОБОТИ
+* Репозиторій проєкту на GitHub: https://github.com/deffo4ka/ark-pzpi-24-7-chirka-liubov
+* Відеозапис опису документа концепції та рамок проєкту  https://youtu.be/vR6M45cFnWA?si=BkIKHMgNf4Yfdp4P
