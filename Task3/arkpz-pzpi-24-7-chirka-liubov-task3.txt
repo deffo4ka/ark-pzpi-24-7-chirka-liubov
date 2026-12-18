@@ -1,0 +1,479 @@
+﻿Міністерство освіти і науки України
+Харківський національний університет радіоелектроніки
+Факультет комп'ютерних наук
+Кафедра програмної інженерії
+
+
+
+
+
+
+ЗВІТ
+до лабораторної роботи № 3
+з дисципліни «Аналіз та рефакторинг коду»
+на тему: «РОЗРОБКА БІЗНЕС-ЛОГІКИ ТА ФУНКЦІЙ АДМІНІСТРУВАННЯ СЕРВЕРНОЇ ЧАСТИНИ ПРОГРАМНОЇ СИСТЕМИ»
+
+
+
+
+
+
+
+
+
+
+
+
+Виконала:
+ст. гр. ПЗПІ-24-7
+Чірка Любов
+	Перевірили:
+асист. кафедри ПІ
+Лапшин Дмитро Юрійович
+
+
+ст. викладач кафедри ПІ
+Сокорчук Ігор Петрович
+	
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Харків 2026
+
+
+
+
+
+
+МЕТА РОБОТИ        3
+1 ОПИС ІНЖЕНЕРНИХ РІШЕНЬ        3
+1.1 Загальна організація серверної бізнес-логіки        3
+1.2 Транзакційне оброблення замовлень і списання інгредієнтів        3
+2 ДІАГРАМИ ПРОЄКТУВАННЯ СЕРВЕРНОЇ ЧАСТИНИ        5
+3 РЕЗУЛЬТАТИ ПЕРЕВІРКИ РОБОТИ СЕРВЕРНОЇ ЧАСТИНИ        7
+ВИСНОВКИ        8
+ДОДАТОК А. ФРАГМЕНТИ КОДУ БІЗНЕС-ЛОГІКИ (orderController.js)        9
+ДОДАТОК Б. ФРАГМЕНТИ КОДУ АНАЛІТИКИ ТА ЗВІТНОСТІ (reportsController.js, statsController.js)        11
+ДОДАТОК В. Фрагменти контролера адміністрування        12
+ПОСИЛАННЯ НА МАТЕРІАЛИ РОБОТИ        16
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+МЕТА РОБОТИ
+Розробити та програмно реалізувати бізнес-логіку серверної частини програмної системи автоматизації бізнес-процесів та управління рестораном, описати математичні методи оброблення даних, механізми забезпечення цілісності транзакцій, аналітичні та фінансові звіти, а також функції адміністрування й захисту даних. Перевірити коректність роботи реалізованої серверної частини та оформити звіт відповідно до вимог ДСТУ 3008:2015.
+1 ОПИС ІНЖЕНЕРНИХ РІШЕНЬ
+1.1 Загальна організація серверної бізнес-логіки
+Серверну частину програмної системи побудовано на платформі Node.js із використанням фреймворку Express.js та реляційної СКБД MySQL. Архітектура поділена на модулі маршрутизації, контролери бізнес-логіки та конфігурацію пулу з’єднань (db.js). Усі запити до бази даних виконуються через параметризовані конструкції із символами-заповнювачами ?, а помилки часу виконання перехоплюються блоками try–catch із журналюванням і поверненням відповідних кодів HTTP (400, 404, 500).
+1.2 Транзакційне оброблення замовлень і списання інгредієнтів
+У контролері orderController.js реалізовано життєвий цикл замовлення, що поєднує перевірку складських залишків, списання інгредієнтів за технологічними картами (таблиця Recipes) та автоматичне оновлення фінансових транзакцій. Під час створення замовлення (createOrder) для кожної позиції обчислюється необхідна маса інгредієнта у грамах:
+Потреба в інгредієнті: Qneed = qrecipe × ndishes, де qrecipe — норма витрат інгредієнта на одну порцію страви (г), ndishes — кількість замовлених порцій. Якщо для будь-якого інгредієнта наявний залишок у таблиці Products менший за обчислену потребу, формується перелік дефіциту (shortages), виконується відкат транзакції (ROLLBACK) і повертається відповідь HTTP 400. За достатньої кількості сировини система додає позиції до Order_details, списує інгредієнти та викликає допоміжну функцію upsertTransactionForOrder для створення або оновлення пов’язаного запису доходу в таблиці Transactions. Під час видалення замовлення (deleteOrder) спочатку видаляється фінансова транзакція, а потім саме замовлення у межах однієї транзакції. Фрагмент коду наведено у Додатку А
+1.3 Математичні методи аналітичного та фінансового оброблення 
+Обчислення аналітичних показників зосереджено у модулях statsController.js та reportsController.js:
+Фінансовий звіт (getFinancialReport): об’єднує доходи від замовлень (order_id IS NOT NULL) і витрати на поставки (supply_id IS NOT NULL) за обраний період за допомогою UNION ALL та обчислює чистий фінансовий результат:
+Прибуток за період: P = Income − Expenses = ∑Aorders − ∑Asupplies.
+Вартість замовлення та товарного чека (getAllOrders, getOrderCheck): обчислюється сумарна вартість кожної позиції (price_for_client × quantity_of_dishes) та підсумкова сума чека методом reduce. 
+Звіт про поставки (getSupplyReport): обчислює сумарну вартість кожної партії сировини з урахуванням ціни за кілограм: Csupply = ∑(supplier_price × quantity_grams / 1000).
+Показники продуктивності й лояльності (getEmployeePerformance, getClientLoyalty, getTopDishes, getProductUsage): використовують SQL-агрегації COUNT(DISTINCT ...), SUM(...), AVG(...) та MAX(...) для оцінювання ефективності персоналу, середнього чека клієнтів, популярності страв і залученості продуктів у рецептурах.Фрагменти коду наведено у Додатку Б 
+1.4 Функції адміністрування та напрями подальшого вдосконалення
+Адміністративні функції в поточній версії серверної частини охоплюють: керування довідниками системи (меню, типи страв, категорії, постачальники, посади, статуси замовлень), централізований контроль фінансових транзакцій, формування звітів за довільний діапазон дат (продажі, поставки, клієнтська історія, фінансовий підсумок, чеки), а також аналітичну вибірку критично малих залишків на складі (getLowStockProducts). У межах подальшого рефакторингу та підготовки до промислової експлуатації доцільно закріпити кожну транзакцію за виділеним з’єднанням (db.getConnection()), додати автентифікацію з рольовим доступом.
+Реалізація резервного копіювання та відновлення бази даних
+Для адміністрування бази даних реалізовано контролер adminController.js. Резервна копія формується динамічно: контролер отримує перелік базових таблиць MySQL, читає їхні записи та зберігає їх у файлі JSON у кодуванні UTF-8. Ім’я файла формується на основі часу UTC; символи двокрапки й крапки замінюються дефісами. До файла додаються метадані: час створення, кількість таблиць і записів, а також кількість записів у кожній таблиці. Відповідь POST /admin/backup містить ці метадані й розмір файла.
+Для перегляду копій GET /admin/backups відбирає звичайні файли, імена яких відповідають заданому регулярному виразу, визначає їхній розмір і час створення та сортує перелік від найновішого до найстарішого. Якщо каталог копій ще не існує, контролер повертає порожній перелік.
+Для запобігання обходу шляху ім’я перевіряється регулярним виразом і функцією path.basename. Далі контролер обчислює повний шлях через path.resolve і перевіряє його відносне розташування щодо каталогу копій. Некоректне ім’я, зокрема ../.env, відхиляється з кодом 400 до читання файла. Та сама перевірка використовується під час завантаження копії
+Під час відновлення перевіряються ім’я файла, його наявність, коректність JSON і наявність об’єкта data. Список таблиць у копії перетинається зі списком реальних базових таблиць БД; рядки таблиць перевіряються на відповідність масивам. Відновлення виконується на виділеному з’єднанні й у транзакції: перевірка зовнішніх ключів тимчасово вимикається, записи видаляються командою DELETE, після чого дані вставляються параметризованими запитами. Після успішного виконання транзакція фіксується; у разі помилки виконується відкат, а в блоці завершення перевірка зовнішніх ключів вмикається повторно і з’єднання повертається до пулу.
+Значення дат обробляються відповідно до типу стовпця. Для DATETIME і TIMESTAMP ISO-рядки перетворюються на формат MySQL YYYY-MM-DD HH:mm:ss. Для DATE формується дата YYYY-MM-DD із календарних компонентів локальної дати, що дає змогу коректно відновлювати значення, які драйвер серіалізував як об’єкти дати. Відсутні значення замінюються на null.Фрагменти коду контролера адміністрування наведено у Додатку В. 
+2 ДІАГРАМИ ПРОЄКТУВАННЯ СЕРВЕРНОЇ ЧАСТИНИ
+Відповідно до вимог методичних вказівок для серверної частини розроблено дві UML-діаграми:
+- UML-діаграму діяльності серверної частини (рисунок 1), що відображає оброблення запитів POST /orders, GET /reports/... та GET /stats/...;
+- UML-діаграму взаємодії серверної частини (рисунок 2), яка показує послідовність взаємодії між користувачем, вебклієнтом, сервером, контролерами та СКБД MySQL.  Рисунок 1 — UML-діаграма діяльності серверної частини 
+  
+
+Рисунок 2 — UML-діаграма взаємодії серверної частини 
+3 РЕЗУЛЬТАТИ ПЕРЕВІРКИ РОБОТИ СЕРВЕРНОЇ ЧАСТИНИ
+Перевірку коректності бізнес-логіки та звітності виконано за допомогою тестових запитів до локального сервера (http://localhost:3001) і бази даних MySQL restaurant. Основні сценарії зведено в таблицю 1.
+Кінцева точка / функція
+	Перевірюваний сценарій
+	результат
+	Статус HTTP
+	POST /orders
+(createOrder)
+	Створення замовлення за наявності інгредієнтів
+	Запис замовлення, списання грамів у Products, створення транзакції в Transactions
+	201 Created
+	POST /orders
+(createOrder)
+	Замовлення з нестачею хоча б одного інгредієнта
+	ROLLBACK, залишки без змін, повернення масиву shortages
+	400 Bad Request
+	GET /stats/employee-performance
+	Аналітика продуктивності персоналу
+	Список співробітників із кількістю замовлень, робочих днів та виручкою
+	200 OK
+	GET /stats/client-loyalty
+	Оцінка лояльності клієнтів
+	Топ-10 клієнтів за сумою витрат із середнім чеком
+	200 OK
+	GET /reports/financial
+	Фінансовий звіт за період (startDate, endDate)
+	Об’єкт із полями income, expenses, profit
+	200 OK
+	GET /reports/check/:orderId
+	Формування товарного чека
+	Деталізований перелік страв, кількостей, цін і підсумкова сума
+	200 OK / 404
+	
+
+ВИСНОВКИ
+У ході виконання лабораторної роботи № 3 описано й перевірено бізнес-логіку та функції звітності й адміністрування серверної частини «Програмної системи для автоматизації бізнес-процесів та управління рестораном». Програмно реалізовано транзакційне створення замовлень із перевіркою складських залишків у грамах за технологічними картами, автоматичне формування фінансових транзакцій, розрахунок доходів, витрат і прибутку, генерацію товарних чеків, а також аналітичні вибірки продуктивності персоналу, лояльності клієнтів, популярності страв і використання інгредієнтів. Також у контролері adminController.js реалізовано створення резервних копій бази даних у форматі JSON, перегляд списку копій, захист від обходу шляху (path traversal) під час відновлення й завантаження файлів, а також транзакційне відновлення даних на виділеному з'єднанні з перетворенням форматів дат. Описано архітектурні рішення щодо оброблення помилок, параметризованих запитів і подальшого підсилення безпеки системи.
+ДОДАТОК А. ФРАГМЕНТИ КОДУ БІЗНЕС-ЛОГІКИ (orderController.js)
+Нижче наведено ключовий фрагмент розрахунку потреби в інгредієнтах, перевірки дефіциту та оновлення фінансової транзакції замовлення.
+ 1 const upsertTransactionForOrder = async (orderId) => {
+  2   const [orderDetails] = await db.query(`
+  3     SELECT SUM(d.price_for_client * od.quantity_of_dishes) as total
+  4     FROM Order_details od
+  5     JOIN Dishes d ON od.dish_id = d.dish_id
+  6     WHERE od.order_id = ?
+  7   `, [orderId]);
+  8   const total = parseFloat(orderDetails[0]?.total || 0);
+  9
+ 10   const [existing] = await db.query(
+ 11     "SELECT transaction_id FROM Transactions WHERE order_id = ?",
+ 12     [orderId]
+ 13   );
+ 14   if (existing.length > 0) {
+ 15     await db.query(
+ 16       "UPDATE Transactions SET amount = ?, transaction_date = ? WHERE transaction_id = ?",
+ 17       [total, new Date(), existing[0].transaction_id]
+ 18     );
+ 19   } else {
+ 20     await db.query(
+ 21       "INSERT INTO Transactions (order_id, supply_id, amount, transaction_date) VALUES (?, NULL, ?, ?)",
+ 22       [orderId, total, new Date()]
+ 23     );
+ 24   }
+ 25 };
+ 26
+ 27 export const createOrder = async (req, res) => {
+ 28   const connection = db;
+ 29   try {
+ 30     const { order_date, client_id, employee_id, status_id, delivery_address, order_items } = req.body;
+ 31     await connection.query("START TRANSACTION");
+ 32     const [result] = await connection.query(
+ 33       "INSERT INTO Orders (order_date, client_id, employee_id, status_id, delivery_address) VALUES (?, ?, ?, ?, ?)",
+ 34       [order_date || new Date(), client_id || null, employee_id || null, status_id || null, delivery_address || null]
+ 35     );
+ 36     const orderId = result.insertId;
+ 37     const shortages = [];
+ 38     if (Array.isArray(order_items) && order_items.length > 0) {
+ 39       for (const item of order_items) {
+ 40         const [recipes] = await connection.query(
+ 41           "SELECT product_id, quantity_grams FROM Recipes WHERE dish_id = ?",
+ 42           [item.dish_id]
+ 43         );
+ 44         for (const r of recipes) {
+ 45           const need = (r.quantity_grams || 0) * (item.quantity_of_dishes || 1);
+ 46           const [products] = await connection.query(
+ 47             "SELECT product_id, name, COALESCE(quantity_grams,0) as quantity_grams FROM Products WHERE product_id = ?",
+ 48             [r.product_id]
+ 49           );
+ 50           const prod = products[0];
+ 51           if (!prod || prod.quantity_grams < need) {
+ 52             shortages.push({ product_id: r.product_id, required: need, available: prod ? prod.quantity_grams : 0 });
+ 53           }
+ 54         }
+ 55       }
+ 56     }
+ 57     if (shortages.length > 0) {
+ 58       await connection.query("ROLLBACK");
+ 59       return res.status(400).json({ error: "Недостатньо продуктів для замовлення", shortages });
+ 60     }
+ 61     await upsertTransactionForOrder(orderId);
+ 62     await connection.query("COMMIT");
+ 63     res.status(201).json({ order_id: orderId, message: "Замовлення успішно створене" });
+ 64   } catch (error) {
+ 65     await connection.query("ROLLBACK");
+ 66     res.status(500).json({ error: "Не вдалося створити замовлення" });
+ 67   }
+ 68 };
+ДОДАТОК Б. ФРАГМЕНТИ КОДУ АНАЛІТИКИ ТА ЗВІТНОСТІ (reportsController.js, statsController.js)
+Нижче наведено фрагменти обчислення фінансового результату (доходи, витрати, прибуток) та формування звіту про продуктивність співробітників.
+1 export const getFinancialReport = async (req, res) => {
+  2   try {
+  3     const { startDate, endDate } = req.query;
+  4     let sql = `
+  5       SELECT 'Доходи' as type, SUM(t.amount) as total, COUNT(t.transaction_id) as count
+  6       FROM Transactions t WHERE t.order_id IS NOT NULL`;
+  7     const params = [];
+  8     if (startDate) { sql += " AND t.transaction_date >= ?"; params.push(startDate); }
+  9     if (endDate) { sql += " AND t.transaction_date <= ?"; params.push(endDate); }
+ 10     sql += ` UNION ALL
+ 11       SELECT 'Витрати' as type, SUM(t.amount) as total, COUNT(t.transaction_id) as count
+ 12       FROM Transactions t WHERE t.supply_id IS NOT NULL`;
+ 13     if (startDate) { sql += " AND t.transaction_date >= ?"; params.push(startDate); }
+ 14     if (endDate) { sql += " AND t.transaction_date <= ?"; params.push(endDate); }
+ 15     const [rows] = await db.query(sql, [...params, ...params]);
+ 16     const income = rows.find(r => r.type === 'Доходи') || { total: 0, count: 0 };
+ 17     const expenses = rows.find(r => r.type === 'Витрати') || { total: 0, count: 0 };
+ 18     const profit = parseFloat(income.total || 0) - parseFloat(expenses.total || 0);
+ 19     res.json({
+ 20       income: parseFloat(income.total || 0).toFixed(2),
+ 21       expenses: parseFloat(expenses.total || 0).toFixed(2),
+ 22       profit: profit.toFixed(2),
+ 23       income_count: income.count,
+ 24       expenses_count: expenses.count
+ 25     });
+ 26   } catch (error) {
+ 27     console.error(error);
+ 28     res.status(500).json({ error: "Помилка отримання фінансового звіту" });
+ 29   }
+ 30 };
+ 31
+ 32 export const getEmployeePerformance = async (req, res) => {
+ 33   try {
+ 34     const [rows] = await db.query(`
+ 35       SELECT e.employee_id, e.full_name, p.position_name,
+ 36         COUNT(DISTINCT o.order_id) as orders_handled,
+ 37         COUNT(DISTINCT DATE(o.order_date)) as working_days,
+ 38         COALESCE(SUM(d.price_for_client * od.quantity_of_dishes), 0) as total_revenue
+ 39       FROM Employees e
+ 40       LEFT JOIN Positions p ON e.position_id = p.position_id
+ 41       LEFT JOIN Orders o ON e.employee_id = o.employee_id
+ 42       LEFT JOIN Order_details od ON o.order_id = od.order_id
+ 43       LEFT JOIN Dishes d ON od.dish_id = d.dish_id
+ 44       GROUP BY e.employee_id, e.full_name, p.position_name
+ 45       ORDER BY orders_handled DESC, total_revenue DESC
+ 46     `);
+ 47     res.json(rows);
+ 48   } catch (error) {
+ 49     console.error(error);
+ 50     res.status(500).json({ error: "Помилка отримання статистики" });
+ 51   }
+ 52 };
+
+
+ДОДАТОК В. Фрагменти контролера адміністрування
+1 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+2 import path from 'node:path';
+3 import { fileURLToPath } from 'node:url';
+4 import db from '../config/db.js';
+5 const controllerDirectory = path.dirname(fileURLToPath(import.meta.url));
+6 const backupDirectory = path.resolve(controllerDirectory, '../../backups');
+7 const backupFilenamePattern = /^backup-[0-9TZ_-]+\.json$/;
+8 const resolveBackupPath = (filename) => {
+9 if (
+10 typeof filename !== 'string'
+11 || !backupFilenamePattern.test(filename)
+12 || path.basename(filename) !== filename
+13 ) {
+14 return null;
+15 }
+16 const resolvedPath = path.resolve(backupDirectory, filename);
+17 const relativePath = path.relative(backupDirectory, resolvedPath);
+18 if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+19 return null;
+20 }
+21 return resolvedPath;
+22 };
+23 const getBaseTableNames = async (connection) => {
+24 const [rows] = await connection.query(
+25 "SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'",
+26 );
+27 return rows.map((row) => Object.values(row)[0]);
+28 };
+29 export const createBackup = async (req, res) => {
+30 try {
+31 await mkdir(backupDirectory, { recursive: true });
+32 const tableNames = await getBaseTableNames(db);
+33 const createdAtUtc = new Date().toISOString();
+34 const filename = `backup-${createdAtUtc.replace(/[:.]/g, '-')}.json`;
+35 const data = {};
+36 const rowCounts = {};
+37 let totalRows = 0;
+38 for (const tableName of tableNames) {
+39 const [rows] = await db.query('SELECT * FROM ??', [tableName]);
+40 data[tableName] = rows;
+41 rowCounts[tableName] = rows.length;
+42 totalRows += rows.length;
+43 }
+44 const meta = {
+45 created_at_utc: createdAtUtc,
+46 tables_count: tableNames.length,
+47 total_rows: totalRows,
+48 row_counts: rowCounts,
+49 };
+50 const contents = JSON.stringify({ meta, data }, null, 2);
+51 const backupPath = resolveBackupPath(filename);
+52 await writeFile(backupPath, contents, 'utf8');
+53 const fileInfo = await stat(backupPath);
+54 return res.status(201).json({
+55 message: 'Backup created successfully',
+56 filename,
+57 size_bytes: fileInfo.size,
+58 ...meta,
+59 });
+60 } catch (error) {
+61 console.error(error);
+62 return res.status(500).json({ error: 'Failed to create backup' });
+63 }
+64 };
+65 export const listBackups = async (req, res) => {
+66 try {
+67 let entries;
+68 try {
+69 entries = await readdir(backupDirectory, { withFileTypes: true });
+70 } catch (error) {
+71 if (error.code === 'ENOENT') {
+72 return res.status(200).json({ count: 0, backups: [] });
+73 }
+74 throw error;
+75 }
+76 const backups = await Promise.all(
+77 entries
+78 .filter((entry) => entry.isFile() && backupFilenamePattern.test(entry.name))
+79 .map(async (entry) => {
+80 const fileInfo = await stat(path.resolve(backupDirectory, entry.name));
+81 return {
+82 filename: entry.name,
+83 size_bytes: fileInfo.size,
+84 created_at_utc: getCreatedAtFromFilename(entry.name),
+85 };
+86 }),
+87 );
+88 backups.sort((first, second) => (
+89 (second.created_at_utc || '').localeCompare(first.created_at_utc || '')
+90 ));
+91 return res.status(200).json({ count: backups.length, backups });
+92 } catch (error) {
+93 console.error(error);
+94 return res.status(500).json({ error: 'Failed to list backups' });
+95 }
+96 };
+97 export const restoreBackup = async (req, res) => {
+98 const backupPath = resolveBackupPath(req.body?.filename);
+99 if (!backupPath) {
+100 return res.status(400).json({ error: 'Invalid backup filename' });
+101 }
+102 let contents;
+103 try {
+104 contents = await readFile(backupPath, 'utf8');
+105 } catch (error) {
+106 if (error.code === 'ENOENT') {
+107 return res.status(404).json({ error: 'Backup not found' });
+108 }
+109 console.error(error);
+110 return res.status(500).json({ error: 'Failed to read backup' });
+111 }
+112 let backup;
+113 try {
+114 backup = JSON.parse(contents);
+115 } catch (error) {
+116 if (error instanceof SyntaxError) {
+117 return res.status(400).json({ error: 'Backup contains invalid JSON' });
+118 }
+119 console.error(error);
+120 return res.status(500).json({ error: 'Failed to parse backup' });
+121 }
+122 if (
+123 !backup
+124 || typeof backup !== 'object'
+125 || !backup.data
+126 || typeof backup.data !== 'object'
+127 || Array.isArray(backup.data)
+128 ) {
+129 return res.status(400).json({ error: 'Backup must contain a data object' });
+130 }
+131 connection = await db.getConnection();
+132 const actualTableNames = await getBaseTableNames(connection);
+133 const actualTableSet = new Set(actualTableNames);
+134 const tablesToRestore = Object.keys(backup.data)
+135 .filter((tableName) => actualTableSet.has(tableName));
+136 await connection.query('SET FOREIGN_KEY_CHECKS = 0');
+137 await connection.beginTransaction();
+138 for (const tableName of tablesToRestore) {
+139 const rows = backup.data[tableName];
+140 await connection.query('DELETE FROM ??', [tableName]);
+141 const [columnDetails] = await connection.query('SHOW FULL COLUMNS FROM ??', [tableName]);
+142 const columnTypes = new Map(
+143 columnDetails.map((column) => [column.Field, column.Type.toLowerCase()]),
+144 );
+145 const isoDateMatch = typeof value === 'string'
+146 ? value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.\d{3})?Z$/)
+147 : null;
+148 if (isoDateMatch && /^(datetime|timestamp)\b/.test(columnTypes.get(column) || '')) {
+149 return `${isoDateMatch[1]} ${isoDateMatch[2]}`;
+150 }
+151 if (isoDateMatch && /^date\b/.test(columnTypes.get(column) || '')) {
+152 const date = new Date(value);
+153 const year = date.getFullYear();
+154 const month = String(date.getMonth() + 1).padStart(2, '0');
+155 const day = String(date.getDate()).padStart(2, '0');
+156 return `{month}-${day}`;
+157 }
+158 }
+159 await connection.commit();
+160 } catch (error) {
+161 await connection.rollback();
+162 console.error(error);
+163 return res.status(500).json({ error: 'Failed to restore backup' });
+164 } finally {
+165 await connection.query('SET FOREIGN_KEY_CHECKS = 1');
+166 connection.release();
+167 }
+
+
+ПОСИЛАННЯ НА МАТЕРІАЛИ РОБОТИ
+* Репозиторій проєкту на GitHub: https://github.com/deffo4ka/ark-pzpi-24-7-chirka-liubov
+* Вiдео тестування бізнес-логіки та адміністративних функцій на стороні сервера. (YouTube): https://youtu.be/mMjss32BIHo?si=_jCuhdZTd_wh6WRM
