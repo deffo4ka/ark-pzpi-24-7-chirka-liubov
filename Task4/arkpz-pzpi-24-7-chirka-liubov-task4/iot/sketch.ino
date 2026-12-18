@@ -9,8 +9,10 @@
 #include <string.h>
 
 namespace {
+constexpr char SERVER_URL[] = "https://YOUR-NGROK-DOMAIN.ngrok-free.app/api/iot/telemetry";
 constexpr uint8_t NTC_PIN = 34;
 constexpr uint8_t LED_PIN = 2;
+constexpr float MIN_TEMP_C = 2.0f;
 constexpr float NTC_BETA = 3950.0f;
 constexpr size_t AVERAGE_WINDOW = 5;
 constexpr size_t BUFFER_CAPACITY = 20;
@@ -24,7 +26,7 @@ struct Settings {
   uint32_t intervalSeconds = 10;
   char unit = 'C';
   char language[3] = "UA";
-  String serverUrl;
+  String serverUrl = SERVER_URL;
   bool wifiEnabled = true;
 };
 
@@ -69,7 +71,7 @@ void loadSettings() {
   settings.unit = preferences.getChar("unit", settings.unit);
   String language = preferences.getString("language", settings.language);
   language.toCharArray(settings.language, sizeof(settings.language));
-  settings.serverUrl = preferences.getString("server", "");
+  settings.serverUrl = preferences.getString("server", SERVER_URL);
   settings.wifiEnabled = preferences.getBool("wifi", settings.wifiEnabled);
 
   if (!isfinite(settings.maxTemp) || settings.maxTemp < -40.0f || settings.maxTemp > 80.0f) {
@@ -279,7 +281,7 @@ void measureAndReport() {
                 displayedAverage,
                 settings.unit);
 
-  const bool alarm = averageTemperature > settings.maxTemp;
+  const bool alarm = averageTemperature < MIN_TEMP_C || averageTemperature > settings.maxTemp;
   digitalWrite(LED_PIN, alarm ? HIGH : LOW);
   if (alarm) {
     logMessage("ТРИВОГА: перевищено максимальну температуру!",

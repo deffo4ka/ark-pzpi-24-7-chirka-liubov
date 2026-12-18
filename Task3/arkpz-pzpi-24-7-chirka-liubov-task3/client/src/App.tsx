@@ -16,8 +16,27 @@ import type { Transaction } from './types/Transaction';
 import './App.css';
 
 const API_URL = 'http://localhost:3001';
+const IOT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 // Prevent automatic backend calls during frontend-only testing
 const USE_BACKEND = true;
+
+type TemperatureReading = {
+  device_id: string;
+  temperature_c: number;
+  average_temperature_c: number;
+  is_stale: boolean;
+  received_at: string;
+  is_alert: boolean;
+};
+
+type IotStatus = {
+  latest: TemperatureReading | null;
+  history: TemperatureReading[];
+  thresholds: {
+    min_temperature_c: number;
+    max_temperature_c: number;
+  };
+};
 
 type TabType =
   | 'products'
@@ -53,6 +72,9 @@ function App() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [statuses, setStatuses] = useState<Status[]>([]);
+  const [iotStatus, setIotStatus] = useState<IotStatus | null>(null);
+  const [iotError, setIotError] = useState('');
+  const [temperatureAlertMessage, setTemperatureAlertMessage] = useState('');
 
   const [productSearch, setProductSearch] = useState('');
   const [productSort, setProductSort] = useState('name');
@@ -179,6 +201,50 @@ function App() {
     });
 
     return () => {
+      socket.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    let hasSocketUpdate = false;
+    const socket = io(IOT_API_URL);
+
+    fetch(`${IOT_API_URL}/api/iot/status`)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.json() as Promise<IotStatus>;
+      })
+      .then((status) => {
+        if (isMounted && !hasSocketUpdate) {
+          setIotStatus(status);
+          setIotError('');
+        }
+      })
+      .catch((error: Error) => {
+        if (isMounted && !hasSocketUpdate) {
+          setIotError(`Не вдалося завантажити стан холодильника: ${error.message}`);
+        }
+      });
+
+    socket.on('temperature:update', (status: IotStatus) => {
+      hasSocketUpdate = true;
+      setIotStatus(status);
+      setIotError('');
+      setTemperatureAlertMessage('');
+    });
+    socket.on('temperature:alert', (alert: { message: string }) => {
+      setTemperatureAlertMessage(alert.message);
+    });
+    socket.on('connect_error', (error: Error) => {
+      setIotError(`Немає зв'язку з сервером моніторингу: ${error.message}`);
+    });
+    socket.on('connect', () => setIotError(''));
+
+    return () => {
+      isMounted = false;
       socket.disconnect();
     };
   }, []);
@@ -1013,6 +1079,53 @@ function App() {
   return (
     <div style={{ padding: '20px', fontFamily: 'Arial, sans-serif' }}>
       <h1>Система управління рестораном</h1>
+
+      <section
+        className={`temperature-card${iotStatus?.latest?.is_alert ? ' temperature-card--alert' : ''}`}
+        aria-live="polite"
+        aria-label="Температура холодильника"
+      >
+        <div className="temperature-card__heading">
+          <div>
+            <p className="temperature-card__eyebrow">IoT моніторинг</p>
+            <h2>Температура холодильника</h2>
+          </div>
+          <span
+            className={`temperature-card__status${iotStatus?.latest?.is_alert ? ' temperature-card__status--alert' : ''}`}
+          >
+            {iotStatus?.latest
+              ? iotStatus.latest.is_alert
+                ? 'Увага: перевищення порогу'
+                : 'Норма'
+              : 'Очікування даних'}
+          </span>
+        </div>
+        <div className="temperature-card__reading">
+          <strong>
+            {iotStatus?.latest
+              ? `${iotStatus.latest.temperature_c.toFixed(1)} °C`
+              : '--.- °C'}
+          </strong>
+          <span>
+            Допустимий діапазон:{' '}
+            {iotStatus
+              ? `${iotStatus.thresholds.min_temperature_c}–${iotStatus.thresholds.max_temperature_c} °C`
+              : '2–8 °C'}
+          </span>
+        </div>
+        {iotStatus?.latest?.is_alert && (
+          <p className="temperature-card__alert">
+            {temperatureAlertMessage ||
+              `Температура поза діапазоном ${iotStatus.thresholds.min_temperature_c}–${iotStatus.thresholds.max_temperature_c} °C.`}
+          </p>
+        )}
+        <p className="temperature-card__updated">
+          {iotStatus?.latest
+            ? `Оновлено: ${new Date(iotStatus.latest.received_at).toLocaleString('uk-UA')}`
+            : 'Дані з датчика ще не надходили.'}
+        </p>
+        {iotError && <p className="temperature-card__error">{iotError}</p>}
+      </section>
 
       <div
         style={{

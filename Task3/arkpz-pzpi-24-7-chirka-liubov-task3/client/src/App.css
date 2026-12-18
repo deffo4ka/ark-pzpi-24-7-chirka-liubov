@@ -5,6 +5,96 @@
   text-align: center;
 }
 
+.temperature-card {
+  margin: 0 0 24px;
+  padding: 22px 26px;
+  border: 1px solid #cfe5db;
+  border-radius: 16px;
+  background: linear-gradient(120deg, #f3fbf7, #ffffff);
+  color: #173b2b;
+  text-align: left;
+  box-shadow: 0 8px 24px #173b2b12;
+}
+
+.temperature-card--alert {
+  border-color: #efb3a9;
+  background: linear-gradient(120deg, #fff2ef, #ffffff);
+  color: #6f2018;
+}
+
+.temperature-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.temperature-card__eyebrow {
+  margin: 0 0 4px;
+  color: #527967;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.temperature-card h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.temperature-card__status {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #dff3e8;
+  color: #17613c;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.temperature-card__status--alert {
+  background: #ffe0db;
+  color: #a52e20;
+}
+
+.temperature-card__reading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 16px 0 8px;
+}
+
+.temperature-card__reading strong {
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  line-height: 1;
+}
+
+.temperature-card__reading span,
+.temperature-card__updated {
+  color: #60736a;
+  font-size: 0.9rem;
+}
+
+.temperature-card__alert,
+.temperature-card__error {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #ffe0db;
+  color: #8d2418;
+  font-weight: 700;
+}
+
+.temperature-card__error {
+  background: #fff3cd;
+  color: #755600;
+}
+
+.temperature-card__updated {
+  margin: 12px 0 0;
+}
+
 .logo {
   height: 6em;
   padding: 1.5em;

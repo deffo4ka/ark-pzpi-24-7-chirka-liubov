@@ -1,9 +1,14 @@
 const express = require('express');
-const { postTelemetry, getTelemetry } = require('../controllers/iotController');
+const {
+  getStatus,
+  getTelemetry,
+  postTelemetry,
+} = require('../controllers/iotController');
 
 const router = express.Router();
 
 router.post('/telemetry', postTelemetry);
 router.get('/telemetry', getTelemetry);
+router.get('/status', getStatus);
 
 module.exports = router;
